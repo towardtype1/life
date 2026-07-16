@@ -4,8 +4,11 @@ import Test.Hspec
 import Test.Hspec.QuickCheck (prop)
 import Test.QuickCheck (Property, elements, forAll, property, (===))
 import Data.Either (isRight)
+import Data.List (nub)
 import Life.Element
 import Life.Molecule
+import Life.Fragment (close, saturate, skeleton)
+import Life.AminoAcid
 
 main :: IO ()
 main = hspec $ do
@@ -13,6 +16,8 @@ main = hspec $ do
   moleculeConstructionSpec
   moleculeChemistrySpec
   moleculePropertySpec
+  fragmentSpec
+  aminoAcidSpec
 
 elementSpec :: Spec
 elementSpec =
@@ -114,3 +119,56 @@ ammoniaM =
 massNear :: Double -> Either ChemError Double -> Bool
 massNear target (Right m) = abs (m - target) < 1e-3
 massNear _ (Left _) = False
+
+fragmentSpec :: Spec
+fragmentSpec =
+  describe "Life.Fragment" $ do
+    it "saturates a lone oxygen into water" $
+      fmap molecularFormula (close (saturate (skeleton [O] []))) `shouldBe` Right "H2O"
+    it "saturates a lone carbon into methane" $
+      fmap molecularFormula (close (saturate (skeleton [C] []))) `shouldBe` Right "CH4"
+    it "refuses to close a fragment with an open valence" $
+      close (skeleton [C] []) `shouldBe` Left (BadValence (AtomId 0) C 0 [4])
+
+aminoAcidSpec :: Spec
+aminoAcidSpec = do
+  describe "Life.AminoAcid codes" $ do
+    it "has all 20 standard amino acids" $
+      length standardAminoAcids `shouldBe` 20
+    it "gives each a distinct one-letter code" $
+      length (nub (map oneLetter standardAminoAcids)) `shouldBe` 20
+    it "names glycine and tryptophan correctly" $ do
+      name Gly `shouldBe` "Glycine"
+      threeLetter Trp `shouldBe` "Trp"
+      oneLetter Trp `shouldBe` 'W'
+  describe "Life.AminoAcid structure (molecular formula)" $
+    mapM_ checkFormula aminoAcidFormulas
+  where
+    checkFormula (aa, formula) =
+      it (name aa ++ " is " ++ formula) $
+        molecularFormula (structure aa) `shouldBe` formula
+
+-- Reference molecular formulas of the neutral free amino acids (Hill notation).
+aminoAcidFormulas :: [(AminoAcid, String)]
+aminoAcidFormulas =
+  [ (Ala, "C3H7NO2")
+  , (Arg, "C6H14N4O2")
+  , (Asn, "C4H8N2O3")
+  , (Asp, "C4H7NO4")
+  , (Cys, "C3H7NO2S")
+  , (Gln, "C5H10N2O3")
+  , (Glu, "C5H9NO4")
+  , (Gly, "C2H5NO2")
+  , (His, "C6H9N3O2")
+  , (Ile, "C6H13NO2")
+  , (Leu, "C6H13NO2")
+  , (Lys, "C6H14N2O2")
+  , (Met, "C5H11NO2S")
+  , (Phe, "C9H11NO2")
+  , (Pro, "C5H9NO2")
+  , (Ser, "C3H7NO3")
+  , (Thr, "C4H9NO3")
+  , (Trp, "C11H12N2O2")
+  , (Tyr, "C9H11NO3")
+  , (Val, "C5H11NO2")
+  ]
